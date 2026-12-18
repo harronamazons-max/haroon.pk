@@ -1,0 +1,136 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link, createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { ShoppingBasket, Truck } from "lucide-react";
+import { CartDrawer } from "@/components/shop/CartDrawer";
+import { Logo } from "@/components/shop/Logo";
+import { ProductCard } from "@/components/shop/ProductCard";
+import { SmartHandiDialog } from "@/components/shop/SmartHandiDialog";
+import { SmartOrderBox } from "@/components/shop/SmartOrderBox";
+import { CartProvider, useCart } from "@/hooks/use-cart";
+import { productsQueryOptions } from "@/lib/queries";
+
+const title = "SabziHub — Fresh sabzi and fruit delivered in your society";
+const description =
+  "Order aloo, pyaz, tamatar and more by weight, with prices in PKR per kg. Morning or evening delivery to your block, cash on delivery.";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title },
+      { name: "description", content: description },
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(productsQueryOptions()),
+  component: Index,
+  errorComponent: ShopError,
+  notFoundComponent: () => <p className="p-8 text-center text-muted-foreground">Page not found.</p>,
+});
+
+function ShopError({ reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+      <p className="text-lg font-bold text-foreground">We couldn't load the shop</p>
+      <button
+        type="button"
+        onClick={() => {
+          void router.invalidate();
+          reset();
+        }}
+        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
+function Index() {
+  return (
+    <CartProvider>
+      <Shop />
+    </CartProvider>
+  );
+}
+
+function Shop() {
+  const { data: products } = useSuspenseQuery(productsQueryOptions());
+  const cart = useCart();
+  const count = products.filter((p) => cart.lines[p.id]).length;
+  const categories = [...new Set(products.map((p) => p.category))];
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
+        <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+          <Logo />
+          <button
+            type="button"
+            onClick={() => cart.setOpen(true)}
+            aria-label={`Open cart, ${count} item${count === 1 ? "" : "s"}`}
+            className="relative flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground"
+          >
+            <ShoppingBasket className="size-5" aria-hidden="true" />
+            Cart
+            {count > 0 && (
+              <span className="flex size-5 items-center justify-center rounded-full bg-background text-xs font-bold text-primary">
+                {count}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pb-16 pt-5">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            Taza sabzi, seedha aap ke ghar
+          </h1>
+          <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <Truck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            Morning and evening delivery inside the society · Cash on delivery
+          </p>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
+          <SmartOrderBox products={products} />
+          <SmartHandiDialog products={products} />
+        </div>
+
+        {products.length === 0 && (
+          <p className="rounded-2xl border border-border p-8 text-center text-muted-foreground">
+            No products yet. Please check back soon.
+          </p>
+        )}
+
+        {categories.map((category, ci) => (
+          <section key={category} aria-labelledby={`cat-${ci}`}>
+            <h2 id={`cat-${ci}`} className="mb-3 text-lg font-bold text-foreground">
+              {category}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {products
+                .filter((p) => p.category === category)
+                .map((p, i) => (
+                  <ProductCard key={p.id} product={p} eager={ci === 0 && i < 4} />
+                ))}
+            </div>
+          </section>
+        ))}
+      </main>
+
+      <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
+        © SabziHub ·{" "}
+        <Link to="/admin" className="font-medium text-foreground underline">
+          Store owner
+        </Link>
+      </footer>
+
+      <CartDrawer products={products} />
+    </div>
+  );
+}
